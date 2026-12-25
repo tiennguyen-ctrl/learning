@@ -368,17 +368,362 @@ def test_add_zalo_without_changing_old_code():     # Kiểm tra nguyên tắc Op
     assert ZaloService().notify("Xin chao") == "Zalo: Xin chao"  # notify() cũ chạy được, không sửa dòng nào
 ```
 
+**3. Builder**
+- Builder là một Cretional pattern (nhóm khởi tạo), cho phép xây các đối tượng phức tạp từng bước một. Pattern này cho phép tạo ra nhiều kiểu và nhiều biểu diễn khác nhau của một đối tượng, nhưng luôn dùng chung một đoạn code khởi tạo. Hãy tưởng tượng một đối tượng phức tạp đòi hỏi phải khởi tạo vất cả, từng bước, rất nhiều field và các đối tượng lồng nhau (nested object). Code khởi tạo như vậy thường bị chôn bên trong một constructor khổng lồ với hàng loạt tham số, tệ hơn thì nó có thể bị rải rác khắp các client code.
+- Problem: Hãy nghĩ cách tạo ra đối tượng House. Để xây một ngôi nhà đơn giản, bạn cần dựng bốn bức tường và một cái nền, lắp một cửa ra vào, lắp hai cửa sổ và xây mái nhà. Nhưng nếu bạn muốn một ngôi nhà lớn hơn, sáng hơn, có sân sau và nhiều tiện ích khác (hệ thống sười, hệ thống nước, hệ thống điện) thì sao ? Giải pháp đơn giản nhất là mở rộng class House cơ sở và tạo một tập các subclass để bao phủ mọi tổ hợp tham số. Có một cách khác không cần "đẻ" thêm subclass. Bạn có thể tạo một constructor khổng lồ ngay trong class House cơ sở, chứa mọi tham số có thể có để điều khiển đối tượng nhà. Cách này đúng là loại bỏ được nhu cầu dùng subclass, nhưng lại tạo ra một vấn đề khác. Trong hầu hết trường hợp, phần lớn các tham số sẽ không được dùng, khiến các lời gọi constructor trở nên rất xấu. Ví dụ, chỉ một phần nhỏ các ngôi nhà có hồ bơi, nên các tham số liên quan đến hồ bơi sẽ vô dụng trong chín trên mười lần.
+- Solution: Builder Pattern đề xuất tách code xây dựng đối tượng ra khỏi chính class của nó, và chuyển sang các đối tượng riêng gọi là builder. Pattern này tổ chức việc xây dựng đối tượng thành một tập các bước (buildWall, BuilDoor,...). Để tạo một đối tượng, bạn thực thi một chuỗi các bước này trên một đối tượng builder. Điểm quan trọng là bạn không cần gọi tất cả các bước. Bạn chỉ gọi những bước cần thiết để tạo ra một cấu hình (configuration) cụ thể của đối tượng. Một số bước xây dựng có thể cần cách cài đặt khác nhau khi bạn muốn xây nhiều biểu diễn (representation) khác nhau của sản phẩm. Ví dụ, tường của một căn nhà gỗ (cabin) có thể xây bằng gỗ, nhưng tường của lâu đài (castle) phải xây bằng đá. Ví dụ, hãy tưởng tượng một builder xây mọi thứ bằng gỗ và kính, một builder thứ hai xây mọi thứ bằng đá và sắt, và một builder thứ ba dùng vàng và kim cương. Khi gọi cùng một tập các bước, bạn nhận được một ngôi nhà bình thường từ builder đầu, một lâu đài nhỏ từ builder thứ hai và một cung điện từ builder thứ ba. Tuy nhiên, cách này chỉ hoạt động nếu client code gọi các bước xây dựng có thể tương tác với các builder thông qua một interface chung.
 
+***3.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
 
+![Builder: dây chuyền lắp ráp, sản phẩm được xây qua nhiều bước STEP 1, 2, 3](images/builder_assembly_line.png)
 
+Dây chuyền lắp ráp: sản phẩm được xây qua nhiều bước (STEP 1, 2, 3). Người điều khiển chọn bước nào chạy và chạy theo thứ tự nào, giống Director gọi các bước của Builder để tạo ra đối tượng.
 
++ Cách sử dụng unit test
 
+Builder có 5 cam kết cần kiểm tra (áp dụng cho mọi bài toán). Dùng 4 tên chung: product (sản phẩm cuối), builder (đối tượng xây), step (bước xây dựng) và director (người quyết định thứ tự gọi các bước).
 
-3. Builder
+    - Mỗi bước thêm đúng phần của nó: gọi một step thì product có đúng phần tương ứng, và không có phần nào khác. Ví dụ: gọi add_cheese() thì pizza có phô mai và không có gì thêm.
+    - Được bỏ qua bước không cần: product vẫn hợp lệ khi chỉ gọi một số step. Đây là điểm khác biệt chính so với constructor khổng lồ, nơi phải truyền cả tham số không dùng. Ví dụ: pizza cơ bản không có topping nào.
+    - Bước tùy chọn hoạt động: gọi thêm step phụ thì phần phụ đó xuất hiện trong product. Ví dụ: gọi thêm add_topping() thì topping có mặt.
+    - Cùng quy trình, builder khác thì sản phẩm khác: director gọi cùng một chuỗi step, nhưng mỗi builder cụ thể cài đặt step theo cách riêng nên ra các biểu diễn (representation) khác nhau. Ví dụ: cùng quy trình tạo báo cáo, builder PDF ra file PDF, builder Excel ra file Excel.
+    - Sau khi lấy kết quả, builder được reset: lần xây tiếp theo không dính phần của lần trước. Quên reset là lỗi rất hay gặp ở Builder. Ví dụ: lấy pizza thứ nhất xong, pizza thứ hai bắt đầu từ trống, và hai pizza là hai đối tượng khác nhau.
+
+Cách test chung:
+
+    - Không kiểm tra biến nội bộ của builder. Chỉ lấy product cuối qua phương thức trả kết quả (ví dụ get_result() hoặc build()), rồi kiểm tra các thuộc tính của product.
+    - Mỗi cam kết viết thành một hàm test riêng, tên hàm nói rõ cam kết đó.
+    - Nên thêm một test cho trường hợp lỗi: builder cơ sở chưa cài đặt step thì phải báo lỗi (NotImplementedError), hoặc dữ liệu không hợp lệ thì ném ValueError.
+
+Mẫu khung test dùng lại cho mọi bài toán:
+
+| Cam kết | Cách viết test |
+|---|---|
+| 1. Mỗi bước thêm đúng phần | Gọi đúng 1 step, lấy product, so sánh với kết quả mong đợi |
+| 2. Bỏ qua bước | Chạy quy trình đơn giản, kiểm tra phần tùy chọn không có mặt |
+| 3. Bước tùy chọn | Chạy quy trình đầy đủ, kiểm tra phần tùy chọn có mặt |
+| 4. Builder khác, kết quả khác | Chạy cùng quy trình với 2 builder, so sánh 2 product |
+| 5. Reset | Gọi lấy kết quả 2 lần liên tiếp, kiểm tra lần hai trống và khác đối tượng |
+
++ Code Sample 
+
+```python
+# Code builder
+class House:
+    def __init__(self):
+        self.parts = []
+
+class HouserBuilder:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._house = House()
+
+    def build_walls(self):
+        raise NotImplementedError
+
+    def build_door(self):
+        raise NotImplementedError
+
+    def build_roof(self):
+        raise NotImplementedError
+
+    def build_pool(self):
+        raise NotImplementedError
+
+    def get_result(self):
+        house = self._house
+        self.reset()
+        return house
+
+class WoodHouseBuilder(HouseBuilder):
+    def build_walls(self):
+        self._house.parts.append("tuong go")
+
+    def build_door(self):
+        self._house.parts.append("cua go")
+
+    def build_roof(self):
+        self._house.parts.append("mai ngoi")
+
+    def build_pool(self):
+        self._house.parts.append("ho boi nho")
+
+class StoneHouseBuilder(HouseBuilder):        # Builder cụ thể 2: nhà đá
+    def build_walls(self):
+        self._house.parts.append("tuong da")
+
+    def build_door(self):
+        self._house.parts.append("cua sat")
+
+    def build_roof(self):
+        self._house.parts.append("mai da")
+
+    def build_pool(self):
+        self._house.parts.append("ho boi lon")
+
+class Director:                               # Director: quyết định thứ tự gọi các bước
+    def __init__(self, builder):
+        self.builder = builder                # Nhận builder bất kỳ, chỉ cần có các bước chung
+
+    def build_simple_house(self):             # Quy trình 1: nhà đơn giản
+        self.builder.build_walls()
+        self.builder.build_door()
+        self.builder.build_roof()
+        return self.builder.get_result()      # Không gọi build_pool: bỏ qua bước không cần
+
+    def build_house_with_pool(self):          # Quy trình 2: nhà có hồ bơi
+        self.builder.build_walls()
+        self.builder.build_door()
+        self.builder.build_roof()
+        self.builder.build_pool()             # Thêm một bước nữa
+        return self.builder.get_result()
+```
+```python
+# Code Unit test
+import pytest                                 # Cần cho pytest.raises
+from house_builder import HouseBuilder, WoodHouseBuilder, StoneHouseBuilder, Director
+
+def test_each_step_adds_its_part():           # Cam kết 1: mỗi bước thêm đúng phần
+    builder = WoodHouseBuilder()
+    builder.build_walls()                     # Chỉ gọi đúng một bước
+    house = builder.get_result()
+    assert house.parts == ["tuong go"]        # Nhà chỉ có đúng tường gỗ
+
+def test_can_skip_steps():                    # Cam kết 2: bỏ qua bước không cần
+    house = Director(WoodHouseBuilder()).build_simple_house()
+    assert "ho boi nho" not in house.parts    # Không có hồ bơi
+    assert len(house.parts) == 3              # Chỉ có tường, cửa, mái
+
+def test_optional_step_adds_pool():           # Cam kết 3: bước tùy chọn hoạt động
+    house = Director(WoodHouseBuilder()).build_house_with_pool()
+    assert "ho boi nho" in house.parts        # Có hồ bơi
+
+def test_same_steps_different_builders_give_different_houses():   # Cam kết 4
+    wood = Director(WoodHouseBuilder()).build_simple_house()      # Cùng quy trình, builder gỗ
+    stone = Director(StoneHouseBuilder()).build_simple_house()    # Cùng quy trình, builder đá
+    assert wood.parts == ["tuong go", "cua go", "mai ngoi"]
+    assert stone.parts == ["tuong da", "cua sat", "mai da"]
+
+def test_get_result_resets_builder():         # Cam kết 5: reset sau khi lấy kết quả
+    builder = WoodHouseBuilder()
+    builder.build_walls()
+    first = builder.get_result()              # Lấy nhà thứ nhất
+    second = builder.get_result()             # Lấy tiếp mà không xây gì thêm
+    assert first.parts == ["tuong go"]        # Nhà thứ nhất vẫn nguyên
+    assert second.parts == []                 # Nhà thứ hai trống, không dính phần cũ
+    assert first is not second                # Hai ngôi nhà là hai đối tượng khác nhau
+
+def test_base_builder_has_no_steps():         # Builder cơ sở không tự xây được
+    with pytest.raises(NotImplementedError):
+        HouseBuilder().build_walls()
+```
+
+***3.2 Ví dụ thực tế trong framework***
+***3.3 Bài tập nâng cao: code và unit test***
+
++ Đề bài: Tạo báo cáo (Report Builder)
+
+Ứng dụng cần xuất báo cáo ở nhiều định dạng: văn bản thuần (text) và HTML. Mỗi báo cáo gồm tiêu đề, phần mở đầu, các dòng dữ liệu và chân trang. Không phải báo cáo nào cũng cần đủ các phần.
+
++ Yêu cầu
+
+    - Tạo product Report có danh sách các phần (parts) và phương thức render() trả về toàn bộ nội dung báo cáo thành một chuỗi.
+    - Tạo builder cơ sở ReportBuilder với các bước: set_title(title), add_intro(text), add_row(text), add_footer(text), và get_result() để lấy báo cáo.
+    - Tạo 2 builder cụ thể: TextReportBuilder (ví dụ "TITLE: Bao cao") và HtmlReportBuilder (ví dụ "<h1>Bao cao</h1>").
+    - Tạo Director có 2 quy trình: build_simple_report() chỉ có tiêu đề và các dòng dữ liệu, build_full_report() có đủ tiêu đề, phần mở đầu, dòng dữ liệu và chân trang.
+    - Nâng cao 1: báo cáo bắt buộc phải có tiêu đề. Nếu gọi get_result() mà chưa gọi set_title() thì ném ValueError.
+    - Nâng cao 2: add_row() cho phép gọi nhiều lần để thêm nhiều dòng dữ liệu, và kết quả phải giữ đúng thứ tự đã thêm.
+    - Nâng cao 3: các step trả về chính builder (method chaining) để viết được builder.set_title("A").add_row("B").
+    - Nâng cao 4: sau get_result(), builder phải được reset, lần xây tiếp theo không dính tiêu đề hay dòng dữ liệu của báo cáo trước.
+
++ Unit test cần có
+
+    - Mỗi step thêm đúng phần của nó vào báo cáo.
+    - Quy trình đơn giản không có phần mở đầu và chân trang.
+    - Quy trình đầy đủ có đủ các phần, đúng thứ tự.
+    - Cùng quy trình, TextReportBuilder và HtmlReportBuilder cho ra hai kết quả khác nhau.
+    - Gọi get_result() khi chưa có tiêu đề thì ném ValueError (dùng pytest.raises).
+    - Thêm nhiều dòng dữ liệu thì giữ đúng thứ tự.
+    - Method chaining hoạt động: mỗi step trả về chính builder đó.
+    - Sau get_result(), báo cáo kế tiếp không dính dữ liệu của báo cáo trước.
+
+```python
+# Code Builder
+class Report:
+    def __init__(self, parts):
+        self.parts = parts
+
+    def render(self):
+        return "\n".join(self.parts)
+
+class ReportBuilder:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._title = None
+        self._parts = []
+
+    def set_title(self, title):
+        self._title = self._format_title(title)    # Định dạng tiêu đề theo kiểu của builder con
+        return self                           # Trả về chính builder để gọi nối tiếp (method chaining)
+
+    def add_intro(self, text):
+        self._parts.append(self._format_intro(text))   # Thêm phần mở đầu vào cuối danh sách
+        return self
+
+    def add_row(self, text):
+        self._parts.append(self._format_row(text))     # Thêm một dòng dữ liệu, giữ đúng thứ tự thêm
+        return self
+
+    def add_footer(self, text):
+        self._parts.append(self._format_footer(text))  # Thêm chân trang
+        return self
+
+    def get_result(self):                     # Lấy báo cáo hoàn chỉnh
+        if self._title is None:               # Chưa gọi set_title()
+            raise ValueError("Bao cao bat buoc phai co tieu de")   # Ném lỗi, không tạo báo cáo
+        report = Report([self._title] + self._parts)  # Tiêu đề luôn đứng đầu, rồi tới các phần
+        self.reset()                          # Reset để lần xây sau không bị dính dữ liệu cũ
+        return report
+
+    def _format_title(self, text):            # Các hàm định dạng: class cha chưa biết kiểu nào
+        raise NotImplementedError             # Builder con bắt buộc phải ghi đè
+
+    def _format_intro(self, text):
+        raise NotImplementedError
+
+    def _format_row(self, text):
+        raise NotImplementedError
+
+    def _format_footer(self, text):
+        raise NotImplementedError
+
+class TextReportBuilder(ReportBuilder):       # Builder cụ thể 1: báo cáo văn bản thuần
+    def _format_title(self, text):
+        return "TITLE: " + text
+
+    def _format_intro(self, text):
+        return "INTRO: " + text
+
+    def _format_row(self, text):
+        return "- " + text
+
+    def _format_footer(self, text):
+        return "FOOTER: " + text
+
+class HtmlReportBuilder(ReportBuilder):       # Builder cụ thể 2: báo cáo HTML
+    def _format_title(self, text):
+        return "<h1>" + text + "</h1>"
+
+    def _format_intro(self, text):
+        return "<p>" + text + "</p>"
+
+    def _format_row(self, text):
+        return "<li>" + text + "</li>"
+
+    def _format_footer(self, text):
+        return "<footer>" + text + "</footer>"
+
+class Director:                               # Director: quyết định thứ tự gọi các bước
+    def __init__(self, builder):
+        self.builder = builder                # Nhận builder bất kỳ (Text hoặc Html)
+
+    def build_simple_report(self):            # Quy trình 1: chỉ tiêu đề và dòng dữ liệu
+        self.builder.set_title("Bao cao")
+        self.builder.add_row("Dong 1")
+        self.builder.add_row("Dong 2")
+        return self.builder.get_result()      # Bỏ qua intro và footer
+
+    def build_full_report(self):              # Quy trình 2: đủ mọi phần
+        self.builder.set_title("Bao cao")
+        self.builder.add_intro("Mo dau")
+        self.builder.add_row("Dong 1")
+        self.builder.add_row("Dong 2")
+        self.builder.add_footer("Het")
+        return self.builder.get_result()
+
+```
+
+**II. Structural Patterns (nhóm cấu trúc)**
 4. Adapter
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
+- Adapter là một structural design patterns cho phép các đối tượng không có interface không tương thích với nhau cùng cộng tác (collaborate). Hiểu đơn giản giống như một ổ chuyển đổi phích cắm, nó đứng giữa để thiết bị có chân cắm kiểu này dùng được với ổ điện kiểu kia, mà không phải sửa thiết bị hay ổ điện.
+- Problem: Hãy tưởng tượng bạn đang xây dựn một ứng dụng theo dõi thị trường chứng khoán. Ứng dụng tải dữ liệu cổ phiếu từ nhiều nguồn ở định dạng XML rồi hiển thị các biểu đồ và sơ đồ đẹp mắt cho người dùng. Đến một lúc nào đó bạn quyết định cải tiến ứng dụng bằng cách thêm một thư viện phân tích thông minh của bên thứ 3, nhưng có 1 vướng mắc: thư viện phân tích chỉ làm việc với dữ liệu ở định dạng JSON. Bạn có thể sửa thư viện để nó làm việc với XML nhưng việc này có thể làm hỏng một số đoạn code hiện có phụ thuộc vào thư viện. Tệ hơn nữa, ngay từ đầu bạn không có quyền truy cập vào mã nguồn của thư viện, tức cách này không thực hiện được. Lúc này Adapter giải quyết vấn đề: thay vì sửa thư viện, tạo một lớp trung gian chuyển XML thành JSON
+- Solution: Bạn có thể tạo một adapter, chuyển đổi interface của một đối tượng sao cho đối tượng khác có thể hiểu được. Adapter bao bọc (wrap) một trong các đối tượng để che giấu sự phức tạp của việc chuyển đổi đang diễn ra ngầm phía sau. Đối tượng bị bao bọc thậm chí không biết đến sự tồn tại của adapter. Ví dụ bạn có thể bao bọc một đối tượng làm việc với đơn vị m và km bằng một adapter chuyển toàn bộ dữ liệu sang đơn vị Anh như feet và dặm. Adapter không chỉ chuyển đổi dữ liệu sang nhiều định dạng khác nhau mà còn giúp các đối tượng có interface khác nhau cộng tác với nhau, cách hoạt động như sau:
+    ~ Adapter nhận một interface tương thích với một trong các đối tượng hiện có.
+    ~ Thông quan interface này đối tượng hiện có thể gọi các phương thức của adapter một cách an toàn. Khi nhận được lời gọi, Adapter chuyển yêu cầu sang đối tượng thứ hai, nhưng theo định dạng và thứ tự mà đối tượng thứ 2 mong đợi.
+    ~ Đôi khi còn có thể tạo ra Adapter hai chiều (two-way adapter) chuyển đổi theo cả 2 hướng
+Quay lại ứng dụng chứng khoán, để giải quyết tình thế khó xử về định dạng không tương thích, bạn có thể tạo ra các adapter XML sang JSON cho mọi class của thư viện phân tích mà code của bạn làm việc trực tiếp. Sau đó banjchinhr code để chỉ giao tieeos cới thư viện thông qua các adapter này. Khi một adapter nhận lời gọi, nó dịch dữ liệu XML đến thành cấu trúc JSON, rồi chuyển lời gọi tới các phương thức thích hợp của đối tượng phân tích được giao.
++ Ví dụ thực tế bằng hình ảnh
+
++ Cách sử dụng unit test
+
+Adapter có 5 cam kết cần kiểm tra (áp dụng cho mọi bài toán). Dùng 3 tên chung: client (bên gọi), adapter (bộ chuyển đổi) và adaptee (đối tượng bị bao bọc, thường là thư viện bên thứ ba).
+
+    - Chuyển đổi dữ liệu đúng: thứ adaptee nhận được phải đúng định dạng nó mong đợi. Ví dụ: XML đưa vào thì adaptee nhận được JSON có đúng cấu trúc.
+    - Chuyển lời gọi đúng: adapter gọi adaptee đúng phương thức và đúng số lần (thường 1 lần).
+    - Trả kết quả về đúng cho client: kết quả của adaptee đi qua adapter, không bị mất hay đổi sai.
+    - Dữ liệu sai thì báo lỗi rõ ràng: adapter ném lỗi và không gọi adaptee với dữ liệu hỏng.
+    - Chạy được với adaptee thật: ngoài test bằng giả lập, có một test chạy với đối tượng thật để chắc phần chuyển đổi khớp.
+
+Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
+
+    - Adaptee thường là thư viện bên ngoài, khó kiểm soát.
+    - Trong test, bạn tạo một lớp giả FakeAnalytics có cùng phương thức, nhưng chỉ ghi lại những gì nó nhận được.
+    - Nhờ đó bạn kiểm tra chính xác adapter đã đưa gì cho adaptee, mà không phụ thuộc vào thư viện thật.
+
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 5. Decorator
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 6. Facade
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 7. Strategy
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 8. Observer
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 9. State
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
+
 10. Command
+***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
++ Ví dụ thực tế bằng hình ảnh
++ Cách sử dụng unit test
++ Code Sample 
+***2.2 Ví dụ thực tế trong framework***
+***2.3 Bài tập nâng cao: code và unit test***
