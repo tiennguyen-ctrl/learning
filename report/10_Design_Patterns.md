@@ -681,6 +681,16 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 5. Decorator
+
+- Khái niệm: Decorator (còn gọi là Wrapper, lớp bọc) là một structural design pattern cho phép gắn thêm hành vi mới vào đối tượng bằng cách đặt đối tượng đó vào bên trong các đối tượng bọc (wrapper) có chứa những hành vi ấy, không cần sửa class gốc.
+- Problem: Bạn đang xây dựng một thư viện thông báo. Phiên bản đầu chỉ có class Notifier với phương thức send() gửi email. Sau đó người dùng muốn nhận thêm thông báo qua SMS, Facebook và Slack. Cách đầu tiên là tạo mỗi loại thông báo thành một subclass của Notifier. Nhưng người dùng lại muốn dùng nhiều kênh cùng lúc (ví dụ nhà cháy thì phải báo qua mọi kênh). Nếu tạo subclass cho từng cách kết hợp (SMS + Facebook, SMS + Slack, ...) thì số lượng subclass bùng nổ (combinatorial explosion), làm code của cả thư viện lẫn client phình to.
+    ~ Kế thừa (inheritance) mang tính tĩnh: không thể thay đổi hành vi của một đối tượng đang tồn tại lúc runtime, chỉ có thể thay bằng đối tượng của subclass khác.
+    ~ Trong đa số ngôn ngữ, một subclass chỉ có một class cha nên không thể kế thừa hành vi của nhiều class cùng lúc.
+- Solution: Thay kế thừa bằng kết tập (aggregation) hoặc hợp thành (composition): một đối tượng giữ tham chiếu đến đối tượng khác và ủy quyền (delegate) công việc cho nó. Wrapper có cùng interface với đối tượng được bọc, nên client không phân biệt được hai bên. Wrapper chuyển lời gọi đến đối tượng bên trong và có thể xử lý thêm trước hoặc sau lời gọi đó.
+    ~ Giữ hành vi gửi email trong class cơ sở Notifier, còn SMS, Facebook, Slack chuyển thành các decorator.
+    ~ Trường tham chiếu của decorator nhận bất kỳ đối tượng nào theo interface chung, nên có thể bọc nhiều lớp chồng lên nhau và cộng dồn hành vi.
+    ~ Client bọc đối tượng notifier cơ bản bằng các decorator mình cần, tạo thành cấu trúc dạng ngăn xếp (stack). Client làm việc với decorator ngoài cùng.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
