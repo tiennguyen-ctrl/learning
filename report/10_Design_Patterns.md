@@ -699,6 +699,13 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 6. Facade
+
+- Khái niệm: Facade là một structural design pattern cung cấp một interface đơn giản hóa cho một thư viện, một framework hoặc bất kỳ tập class phức tạp nào.
+- Problem: Bạn phải làm cho code của mình hoạt động với rất nhiều đối tượng thuộc một thư viện hay framework phức tạp. Thông thường bạn phải tự khởi tạo tất cả các đối tượng đó, quản lý các phụ thuộc (dependency), gọi các phương thức theo đúng thứ tự, ... Hậu quả là business logic trong các class của bạn bị ràng buộc chặt (tightly coupled) với chi tiết cài đặt của các class bên thứ ba, làm code khó hiểu và khó bảo trì.
+- Solution: Facade là một class cung cấp interface đơn giản cho một hệ thống con (subsystem) phức tạp gồm nhiều thành phần cùng vận hành. So với làm việc trực tiếp với subsystem, facade có thể chỉ cung cấp một phần chức năng, nhưng đó là đúng những tính năng mà client thực sự cần.
+    ~ Facade rất tiện khi cần tích hợp ứng dụng với một thư viện có hàng chục tính năng mà bạn chỉ dùng một phần rất nhỏ.
+    ~ Ví dụ: một ứng dụng đăng video ngắn hài hước về mèo lên mạng xã hội có thể dùng một thư viện chuyển đổi video chuyên nghiệp. Thứ ứng dụng thực sự cần chỉ là một class có duy nhất phương thức encode(filename, format). Khi tạo class đó và kết nối nó với thư viện chuyển đổi video, bạn đã có facade đầu tiên.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
@@ -707,6 +714,18 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 7. Strategy
+
+- Khái niệm: Strategy là một behavioral design pattern cho phép định nghĩa một họ thuật toán, đặt mỗi thuật toán vào một class riêng và làm cho các đối tượng của chúng có thể thay thế cho nhau.
+- Problem: Bạn làm một ứng dụng dẫn đường cho khách du lịch, tính năng được yêu cầu nhiều là tự động lập lộ trình. Phiên bản đầu chỉ tìm được đường cho ô tô, sau đó bạn thêm đường đi bộ, rồi phương tiện công cộng, và còn dự định thêm đường cho xe đạp, lộ trình qua các điểm tham quan.
+    ~ Mỗi lần thêm một thuật toán tìm đường, class chính của trình dẫn đường lại phình to gấp đôi và ngày càng khó bảo trì.
+    ~ Sửa một thuật toán, dù chỉ là lỗi nhỏ, cũng ảnh hưởng cả class, dễ làm hỏng phần code đang chạy tốt.
+    ~ Làm việc nhóm kém hiệu quả: nhiều người cùng sửa một class khổng lồ nên tốn thời gian giải quyết merge conflict.
+- Solution: Lấy class đang làm một việc theo nhiều cách khác nhau, tách từng thuật toán ra thành các class riêng gọi là strategy.
+    ~ Class gốc, gọi là context, có một trường lưu tham chiếu đến một strategy và ủy quyền (delegate) công việc cho nó thay vì tự làm.
+    ~ Context không tự chọn thuật toán. Client truyền strategy mong muốn vào context.
+    ~ Context làm việc với mọi strategy qua cùng một interface chung, chỉ có một phương thức để chạy thuật toán. Nhờ vậy có thể thêm hoặc sửa thuật toán mà không đổi code của context hay các strategy khác.
+    ~ Ví dụ: mỗi thuật toán tìm đường là một class có phương thức buildRoute(), nhận điểm xuất phát và điểm đến, trả về danh sách các điểm mốc (checkpoint). Class dẫn đường chính chỉ vẽ các điểm mốc lên bản đồ, và có phương thức đổi strategy để các nút bấm trên giao diện chọn cách tìm đường khác.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
@@ -715,6 +734,18 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 8. Observer
+
+- Khái niệm: Observer (còn gọi là Event-Subscriber, Listener) là một behavioral design pattern cho phép định nghĩa một cơ chế đăng ký (subscription mechanism) để thông báo cho nhiều đối tượng về mọi sự kiện xảy ra với đối tượng mà chúng đang theo dõi.
+- Problem: Có hai loại đối tượng là Customer (khách hàng) và Store (cửa hàng). Khách hàng rất quan tâm đến một sản phẩm (ví dụ mẫu iPhone mới) sắp có ở cửa hàng.
+    ~ Nếu khách ngày nào cũng đến kiểm tra thì khi hàng còn đang trên đường về, phần lớn chuyến đi là vô ích.
+    ~ Nếu cửa hàng gửi email cho tất cả khách mỗi khi có sản phẩm mới (có thể bị xem là spam) thì làm phiền những người không quan tâm.
+    ~ Mâu thuẫn: hoặc khách tốn thời gian kiểm tra hàng, hoặc cửa hàng tốn tài nguyên thông báo nhầm đối tượng.
+- Solution: Đối tượng có trạng thái đáng quan tâm và thông báo khi nó thay đổi gọi là publisher (subject). Các đối tượng muốn theo dõi gọi là subscriber.
+    ~ Thêm cơ chế đăng ký vào class publisher để từng đối tượng subscribe hoặc unsubscribe. Cơ chế gồm một mảng lưu tham chiếu đến các subscriber và vài phương thức public để thêm, xóa subscriber.
+    ~ Khi có sự kiện quan trọng, publisher duyệt danh sách subscriber và gọi phương thức thông báo của từng đối tượng.
+    ~ Mọi subscriber cài đặt cùng một interface và publisher chỉ giao tiếp qua interface đó, nên không bị ràng buộc (couple) với các class subscriber cụ thể. Interface khai báo phương thức thông báo kèm tham số để truyền dữ liệu về sự kiện.
+    ~ Nếu có nhiều loại publisher, có thể cho chúng theo cùng một interface gồm các phương thức đăng ký, để subscriber theo dõi được mà không phụ thuộc vào class cụ thể của publisher.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
@@ -723,6 +754,18 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 9. State
+
+- Khái niệm: State là một behavioral design pattern cho phép một đối tượng thay đổi hành vi khi trạng thái bên trong của nó thay đổi. Nhìn từ bên ngoài, đối tượng như thể đã đổi class.
+- Problem: Mẫu State liên quan mật thiết đến máy trạng thái hữu hạn (Finite-State Machine): tại mỗi thời điểm, chương trình ở một trong một số hữu hạn trạng thái, mỗi trạng thái có hành vi khác nhau, và việc chuyển trạng thái (transition) theo các quy tắc định sẵn.
+    ~ Ví dụ class Document có 3 trạng thái: Draft (bản nháp), Moderation (chờ kiểm duyệt), Published (đã xuất bản). Phương thức publish() ở Draft thì chuyển tài liệu sang chờ kiểm duyệt; ở Moderation thì công khai tài liệu, chỉ khi người dùng là quản trị viên; ở Published thì không làm gì.
+    ~ Cách làm thường gặp là dùng nhiều câu lệnh if hoặc switch để chọn hành vi theo trạng thái hiện tại.
+    ~ Khi thêm nhiều trạng thái và hành vi, hầu hết phương thức chứa các khối điều kiện khổng lồ. Thay đổi logic chuyển trạng thái có thể phải sửa điều kiện ở mọi phương thức nên rất khó bảo trì.
+    ~ Lúc thiết kế khó dự đoán hết trạng thái và phép chuyển, nên máy trạng thái gọn ban đầu dần phình to thành mớ hỗn độn.
+- Solution: Tạo class riêng cho mỗi trạng thái và tách hành vi của từng trạng thái vào class đó.
+    ~ Đối tượng gốc, gọi là context, lưu tham chiếu đến đối tượng trạng thái hiện tại và ủy quyền (delegate) công việc liên quan đến trạng thái cho nó.
+    ~ Muốn chuyển trạng thái thì thay đối tượng trạng thái đang hoạt động bằng đối tượng khác. Để làm được, mọi class trạng thái phải theo cùng một interface và context làm việc với chúng qua interface đó.
+    ~ Khác với Strategy: các trạng thái có thể biết về nhau và tự khởi động việc chuyển trạng thái, còn các strategy gần như không biết về nhau.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
@@ -731,6 +774,17 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
 ***2.3 Bài tập nâng cao: code và unit test***
 
 10. Command
+
+- Khái niệm: Command (còn gọi là Action, Transaction) là một behavioral design pattern biến một yêu cầu (request) thành một đối tượng độc lập chứa toàn bộ thông tin về yêu cầu đó. Nhờ vậy có thể truyền yêu cầu như đối số của phương thức, trì hoãn hoặc xếp hàng đợi việc thực thi, và hỗ trợ hoàn tác (undo).
+- Problem: Bạn làm một ứng dụng soạn thảo văn bản, có class Button dùng cho các nút trên thanh công cụ và trong hộp thoại. Các nút trông giống nhau nhưng làm việc khác nhau.
+    ~ Nếu mỗi chỗ dùng nút tạo một subclass để xử lý nhấp chuột thì số subclass rất lớn, và sửa class Button có thể làm hỏng code trong các subclass. Code giao diện (GUI) bị phụ thuộc vào code business logic vốn hay thay đổi.
+    ~ Một thao tác như sao chép được gọi từ nhiều nơi (nút Copy, menu ngữ cảnh, Ctrl+C), nên phải lặp code ở nhiều class hoặc để menu phụ thuộc vào nút.
+- Solution: Theo nguyên tắc phân tách mối quan tâm (separation of concerns), đối tượng GUI không gửi yêu cầu trực tiếp đến đối tượng business logic. Toàn bộ chi tiết của yêu cầu (đối tượng được gọi, tên phương thức, danh sách đối số) được tách vào một class command có một phương thức duy nhất để kích hoạt.
+    ~ Command là cầu nối giữa GUI và business logic. Đối tượng GUI chỉ kích hoạt command, không cần biết ai nhận và xử lý ra sao.
+    ~ Các command cài đặt cùng một interface, thường chỉ có phương thức execute() không tham số. Nhờ đó bên gửi (sender) không bị ràng buộc với class command cụ thể và có thể đổi command lúc runtime.
+    ~ Vì execute() không có tham số, command phải được cấu hình sẵn dữ liệu hoặc tự lấy được dữ liệu.
+    ~ Trong trình soạn thảo, class Button chỉ cần một trường lưu tham chiếu đến command và chạy command đó khi được nhấp. Nút, menu, phím tắt của cùng một thao tác gắn với cùng một command nên không lặp code.
+
 ***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
 + Cách sử dụng unit test
