@@ -650,7 +650,7 @@ class Director:                               # Director: quyết định thứ 
 
 **II. Structural Patterns (nhóm cấu trúc)**
 4. Adapter
-***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
+
 - Adapter là một structural design patterns cho phép các đối tượng không có interface không tương thích với nhau cùng cộng tác (collaborate). Hiểu đơn giản giống như một ổ chuyển đổi phích cắm, nó đứng giữa để thiết bị có chân cắm kiểu này dùng được với ổ điện kiểu kia, mà không phải sửa thiết bị hay ổ điện.
 - Problem: Hãy tưởng tượng bạn đang xây dựn một ứng dụng theo dõi thị trường chứng khoán. Ứng dụng tải dữ liệu cổ phiếu từ nhiều nguồn ở định dạng XML rồi hiển thị các biểu đồ và sơ đồ đẹp mắt cho người dùng. Đến một lúc nào đó bạn quyết định cải tiến ứng dụng bằng cách thêm một thư viện phân tích thông minh của bên thứ 3, nhưng có 1 vướng mắc: thư viện phân tích chỉ làm việc với dữ liệu ở định dạng JSON. Bạn có thể sửa thư viện để nó làm việc với XML nhưng việc này có thể làm hỏng một số đoạn code hiện có phụ thuộc vào thư viện. Tệ hơn nữa, ngay từ đầu bạn không có quyền truy cập vào mã nguồn của thư viện, tức cách này không thực hiện được. Lúc này Adapter giải quyết vấn đề: thay vì sửa thư viện, tạo một lớp trung gian chuyển XML thành JSON
 - Solution: Bạn có thể tạo một adapter, chuyển đổi interface của một đối tượng sao cho đối tượng khác có thể hiểu được. Adapter bao bọc (wrap) một trong các đối tượng để che giấu sự phức tạp của việc chuyển đổi đang diễn ra ngầm phía sau. Đối tượng bị bao bọc thậm chí không biết đến sự tồn tại của adapter. Ví dụ bạn có thể bao bọc một đối tượng làm việc với đơn vị m và km bằng một adapter chuyển toàn bộ dữ liệu sang đơn vị Anh như feet và dặm. Adapter không chỉ chuyển đổi dữ liệu sang nhiều định dạng khác nhau mà còn giúp các đối tượng có interface khác nhau cộng tác với nhau, cách hoạt động như sau:
@@ -658,7 +658,17 @@ class Director:                               # Director: quyết định thứ 
     ~ Thông quan interface này đối tượng hiện có thể gọi các phương thức của adapter một cách an toàn. Khi nhận được lời gọi, Adapter chuyển yêu cầu sang đối tượng thứ hai, nhưng theo định dạng và thứ tự mà đối tượng thứ 2 mong đợi.
     ~ Đôi khi còn có thể tạo ra Adapter hai chiều (two-way adapter) chuyển đổi theo cả 2 hướng
 Quay lại ứng dụng chứng khoán, để giải quyết tình thế khó xử về định dạng không tương thích, bạn có thể tạo ra các adapter XML sang JSON cho mọi class của thư viện phân tích mà code của bạn làm việc trực tiếp. Sau đó banjchinhr code để chỉ giao tieeos cới thư viện thông qua các adapter này. Khi một adapter nhận lời gọi, nó dịch dữ liệu XML đến thành cấu trúc JSON, rồi chuyển lời gọi tới các phương thức thích hợp của đối tượng phân tích được giao.
+
+***4.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
+
+![Adapter: bộ chuyển đổi cho phép ô tô chạy trên đường ray](images/adapter_car_to_rail.png)
+
+Bộ chuyển ô tô sang đường ray (Car-to-Rail Adapter): ô tô không chạy được trên đường ray, nên người ta đặt nó lên một bộ chuyển đổi có bánh tàu hỏa. Cả ô tô lẫn đường ray đều không phải sửa, giống Adapter cho phép hai interface không tương thích làm việc với nhau.
+
+![Adapter: ứng dụng có dữ liệu XML không dùng được thư viện phân tích chỉ nhận JSON](images/adapter_xml_json.png)
+
+Vấn đề trong ứng dụng chứng khoán: nhà cung cấp dữ liệu trả về XML, còn thư viện phân tích chỉ nhận JSON, nên ứng dụng không thể đưa dữ liệu thẳng vào thư viện. Adapter đứng ở giữa để chuyển XML thành JSON.
 
 + Cách sử dụng unit test
 
@@ -677,8 +687,239 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
     - Nhờ đó bạn kiểm tra chính xác adapter đã đưa gì cho adaptee, mà không phụ thuộc vào thư viện thật.
 
 + Code Sample 
-***2.2 Ví dụ thực tế trong framework***
-***2.3 Bài tập nâng cao: code và unit test***
+
+```python
+# Code sample Adapter
+import json
+import xml.etree.ElementTree as ET # Thư viện đọc XML
+
+class StockAnalytics:
+    def analyze(self, json_data):
+        stocks = json.load(json_data)
+        highest = max(stocks, key=lambda stock: stock ["price"]) #Tìm cổ phiếu có giá cao nhất
+        return "Co phieu co gia cao nhat:" + highest["symbol"]
+
+class XmlToJsonAdapter:
+    def __init__(self, analytics): # Nhận Adapter từ bên ngoài
+        self._analytics = analytics # Giữ tham chiếu đến Adapter
+
+    def analyze(self, xml_data):
+        json_data = self._to_json(xml_data)
+        return self._analytics.analyze(json_data)
+
+    def _to_json(self, xml_data):
+        try:
+            root = Et.fromstring(xml_data)
+        except ET.ParseError as error:
+            raise ValueError("XML khong hop le") from error 
+
+        stock = []
+        for node in root.findall("stock"):
+            symbol = node.findtext("symbol")
+            price = node.findtext("price")
+            if symbol is None or price is None:
+                raise ValueError("Thieu symbol hoac price")
+            stocks.append({"symbol":symbol, "price":float(price)})
+
+        if not stocks:
+            raise ValueError("khong co co phieu nao")
+        return json.dumps(stocks)
+```
+
+```python
+# Code unit test
+
+import json # Để đọc lại JSON mà fake nhận được
+import pytest # Công cụ chạy test
+from stock_adapter import StockAnalytics, XmlToJsonAdapter # Lấy các class cần test
+
+XML = """
+<stocks>
+    <stock><symbol>FPT</symbol><price>120.5</price></stock>
+    <stock><symbol>VNM</symbol><price>70</price></stock>
+</stocks>
+"""  # Dữ liệu mẫu dùng chung (số liệu giả định)
+
+class FakeAnalytics:
+    def __init__(self):
+        self.received = []
+
+    def analyze(self,json_data):
+        self.received.append(json_data)
+        return "ket qua gia"
+
+def test_coverts_xml_to_expected_json(): # Cam kết 1: chuyển đổi đúng
+    fake = FakeAnalytics()
+    XmlToJsonAdapter(fake).analyze(XML)
+    assert json.load(fake.received[0]) == [
+        {"symbol": "FPT", "price": 120.5},
+        {"symbol": "VNM", "price": 70.0},
+    ]
+
+def test_calls_adaptee_exactly_once():
+    fake = FakeAnalytics()
+    XmlToJsonAdapter(fake).analyze(XML)
+    assert len(fake.received) == 1
+
+def test_returns_adaptee_result_to_client():  # Cam kết 3: trả kết quả về đúng
+    result = XmlToJsonAdapter(FakeAnalytics()).analyze(XML)
+    assert result == "ket qua gia"
+
+@pytest.mark.parametrize("bad_xml", [         # Chạy cùng một test với 4 dữ liệu sai
+    "khong phai xml",                         # Sai cú pháp
+    "<stocks></stocks>",                      # Rỗng
+    "<stocks><stock><symbol>FPT</symbol></stock></stocks>",   # Thiếu giá
+    "<stocks><stock><symbol>FPT</symbol><price>abc</price></stock></stocks>",  # Giá không phải số
+])
+def test_rejects_bad_data_without_calling_adaptee(bad_xml):   # Cam kết 4
+    fake = FakeAnalytics()
+    with pytest.raises(ValueError):           # Phải ném ValueError
+        XmlToJsonAdapter(fake).analyze(bad_xml)
+    assert fake.received == []                # Adaptee không được gọi
+
+def test_works_with_real_adaptee():           # Cam kết 5: chạy với adaptee thật
+    result = XmlToJsonAdapter(StockAnalytics()).analyze(XML)
+    assert result == "Co phieu gia cao nhat: FPT"
+```
+***4.2 Ví dụ thực tế trong framework***
+***4.3 Bài tập nâng cao: code và unit test***
+
++ Đề bài: Tích hợp cổng thanh toán (Payment Gateway Adapter)
+
+Ứng dụng bán hàng cần thanh toán qua hai cổng của bên thứ ba là AlphaPay và BetaPay (tên giả định). Mỗi cổng có interface riêng và không được sửa. Client chỉ được làm việc với một interface chung.
+
+| | AlphaPay | BetaPay |
+|---|---|---|
+| Phương thức | make_payment(reference, amount) | charge(cents, note) |
+| Đơn vị tiền | VND | cent (USD) |
+| Kết quả trả về | dict gồm status và txn, status "OK" là thành công | tuple (code, transaction_id), code 0 là thành công |
+
++ Yêu cầu
+
+    - Tạo interface chung PaymentProcessor có phương thức pay(order_id, amount_vnd), trả về PaymentResult gồm success và transaction_id.
+    - Tạo 2 adapter: AlphaPayAdapter và BetaPayAdapter.
+    - Nâng cao 1: BetaPayAdapter đổi số tiền từ VND sang cent, tỷ giá được truyền từ ngoài vào.
+    - Nâng cao 2: số tiền nhỏ hơn hoặc bằng 0 thì ném ValueError và không gọi cổng thanh toán.
+    - Nâng cao 3: ConnectionError từ cổng thanh toán được chuyển thành lỗi chung PaymentError của ứng dụng.
+    - Nâng cao 4: hàm checkout(processor, order_id, amount_vnd) chạy được với cả hai adapter mà không cần if để phân biệt.
+
++ Unit test cần có
+
+    - Adapter gọi adaptee đúng tham số và đúng 1 lần.
+    - Đổi tiền đúng: 50.000 VND với tỷ giá 25.000 VND/USD là 200 cent.
+    - Cổng báo thất bại thì success là False.
+    - Số tiền không hợp lệ thì ném ValueError và cổng không bị gọi.
+    - Lỗi kết nối được chuyển thành PaymentError.
+    - Cùng một client chạy được với cả hai cổng.
+
+```python
+# Code (payment_adapter.py)
+class PaymentError(Exception):
+    pass
+
+class PaymentResult:
+    def __init__(self, sucess, transaction_id):
+        self.sucess = sucess
+        self.transaction_id = transaction_id
+
+class AlphaPay:
+    def make_payment(self, cents, note):
+        return (0, "B-" + note)
+
+class PaymentProcessor:
+    def pay(self, order_id, amount_vnd):
+        if amount_vnd <= 0:
+            raise ValueError ("So tien phai lon hon 0")
+        try:
+            return self._send(order_id, amount_vnd)
+        except ConnectionError as error:
+            raise PaymentError("Khong ket noi duoc cong thanh toan") from error
+    
+    def _send(self, order_id, amount_vnd):
+        raise NotImplementError
+
+class AlphaPayAdapter(PaymentProcessor):
+    def __init__(self, gateway):
+        self._gateway = gateway
+
+    def _send(send, order_id, amount_vnd):
+        response = self._gateway.make_payment(order_id, amount_vnd)
+        return PaymentResult(response["status"] == "OK", response.get("txn"))
+
+class BetaPayAdapter(PaymentProcessor):
+    def __init__(self, gateway, vnd_per_usd):
+        self._gateway = gateway
+        self._vnd_per_usd = vnd_per_usd
+
+    def _send(self, order_id, amount_vnd):
+        result = processor.pay(order_id, amount_vnd)
+        if result.sucess:
+            return "Thanh toan thanh cong:" + result.transaction_id
+        return "Thanh toan that bai"
+```
+
+```python
+# Code Unit Test
+import pytest
+from payment_adapter import (AlphaPay, BetaPay, AlphaPayAdapter, BetaPayAdapter,
+                             PaymentError, checkout)
+class FakeAlphaPay:                            # Cổng giả, ghi lại lời gọi
+    def __init__(self, status="OK", error=None):
+        self.status = status                   # Trạng thái muốn giả lập
+        self.error = error                     # Lỗi muốn giả lập
+        self.calls = []                        # Danh sách lời gọi đã nhận
+
+    def make_payment(self, reference, amount):
+        self.calls.append((reference, amount))
+        if self.error:
+            raise self.error
+        return {"status": self.status, "txn": "T1"}
+
+class FakeBetaPay:
+    def __init__(self, code=0):
+        self.code = code
+        self.calls = []
+
+    def charge(self, cents, note):
+        self.calls.append((cents, note))
+        return (self.code, "T2")
+
+def test_alpha_receives_correct_arguments_once():     # Đúng tham số, đúng 1 lần
+    fake = FakeAlphaPay()
+    AlphaPayAdapter(fake).pay("DH01", 50000)
+    assert fake.calls == [("DH01", 50000)]
+
+def test_beta_converts_vnd_to_usd_cents():            # Đổi tiền đúng
+    fake = FakeBetaPay()
+    BetaPayAdapter(fake, vnd_per_usd=25000).pay("DH01", 50000)
+    assert fake.calls == [(200, "DH01")]
+
+@pytest.mark.parametrize("adapter", [                 # Cả hai cổng báo thất bại
+    AlphaPayAdapter(FakeAlphaPay(status="FAILED")),
+    BetaPayAdapter(FakeBetaPay(code=1), vnd_per_usd=25000),
+])
+def test_failed_response_becomes_unsuccessful_result(adapter):
+    assert adapter.pay("DH01", 50000).success is False
+
+@pytest.mark.parametrize("amount", [0, -1])           # Số tiền không hợp lệ
+def test_invalid_amount_does_not_call_adaptee(amount):
+    fake = FakeAlphaPay()
+    with pytest.raises(ValueError):
+        AlphaPayAdapter(fake).pay("DH01", amount)
+    assert fake.calls == []                           # Cổng không bị gọi
+
+def test_connection_error_is_translated():            # Đổi lỗi đúng
+    fake = FakeAlphaPay(error=ConnectionError())
+    with pytest.raises(PaymentError):
+        AlphaPayAdapter(fake).pay("DH01", 50000)
+
+@pytest.mark.parametrize("adapter, expected", [       # Một client, hai cổng
+    (AlphaPayAdapter(AlphaPay()), "Thanh toan thanh cong: A-DH01"),
+    (BetaPayAdapter(BetaPay(), vnd_per_usd=25000), "Thanh toan thanh cong: B-DH01"),
+])
+def test_same_client_works_with_both_gateways(adapter, expected):
+    assert checkout(adapter, "DH01", 50000) == expected
+```
 
 5. Decorator
 
@@ -691,12 +932,158 @@ Kỹ thuật chính: dùng đối tượng giả (fake) thay adaptee.
     ~ Trường tham chiếu của decorator nhận bất kỳ đối tượng nào theo interface chung, nên có thể bọc nhiều lớp chồng lên nhau và cộng dồn hành vi.
     ~ Client bọc đối tượng notifier cơ bản bằng các decorator mình cần, tạo thành cấu trúc dạng ngăn xếp (stack). Client làm việc với decorator ngoài cùng.
 
-***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
+***5.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
+
+![Decorator: búp bê Matryoshka lồng nhau, mỗi lớp bọc lấy lớp bên trong](images/decorator_matryoshka.png)
+
+Búp bê Matryoshka: mỗi con búp bê bọc lấy con bên trong, có thể lồng thêm bao nhiêu lớp tùy ý. Decorator cũng vậy: mỗi wrapper bọc một đối tượng và thêm một phần hành vi của riêng nó.
+
+![Decorator: số subclass bùng nổ khi kết hợp nhiều kênh thông báo](images/decorator_subclass_explosion.png)
+
+Vấn đề khi dùng kế thừa: mỗi cách kết hợp SMS, Facebook, Slack cần một subclass riêng. Chỉ 3 kênh đã có 7 subclass, thêm kênh mới thì số lượng tăng rất nhanh.
+
+![Decorator: so sánh inheritance và aggregation](images/decorator_inheritance_vs_aggregation.png)
+
+Hướng giải quyết: thay kế thừa (class con nhận hành vi từ class cha) bằng kết tập (đối tượng giữ tham chiếu đến đối tượng khác và giao việc cho nó). Decorator dựa trên cách thứ hai.
+
 + Cách sử dụng unit test
+
+Decorator có 5 cam kết cần kiểm tra (áp dụng cho mọi bài toán). Dùng 3 tên chung: component (interface chung, ví dụ Notifier), concrete component (đối tượng gốc, ví dụ EmailNotifier) và decorator (lớp bọc, ví dụ SmsDecorator).
+
+    - Giữ hành vi gốc: bọc xong, đối tượng bên trong vẫn được gọi. Ví dụ: bọc thêm SMS thì email vẫn được gửi.
+    - Thêm đúng hành vi mới: mỗi decorator thêm đúng phần của nó. Ví dụ: SmsDecorator chỉ gửi thêm SMS.
+    - Chồng nhiều lớp được: bọc SMS rồi Slack thì cả ba kênh đều gửi, mỗi kênh đúng 1 lần.
+    - Đúng thứ tự: decorator xử lý trước hoặc sau lời gọi bên trong đúng như thiết kế.
+    - Cùng interface: client dùng đối tượng đã bọc giống hệt đối tượng gốc.
+
+Kỹ thuật chính: không gửi email hay SMS thật, dùng một danh sách ghi nhận (sent).
+
+    - Mỗi lần "gửi", đối tượng chỉ ghi tên kênh và nội dung vào danh sách sent.
+    - Test so sánh cả danh sách sent với kết quả mong đợi.
+    - Một phép so sánh kiểm tra được cùng lúc kênh nào đã gửi, gửi mấy lần và theo thứ tự nào.
+
+| Cam kết | Cách viết test |
+|---|---|
+| 1. Giữ hành vi gốc | Bọc 1 lớp, kiểm tra email vẫn có trong sent |
+| 2. Thêm đúng hành vi | Bọc 1 lớp, kiểm tra sent chỉ thêm đúng kênh đó |
+| 3. Chồng nhiều lớp | Bọc 2 lớp, kiểm tra sent có đủ 3 kênh, không lặp |
+| 4. Đúng thứ tự | Đổi thứ tự bọc, kiểm tra thứ tự trong sent đổi theo |
+| 5. Cùng interface | Truyền đối tượng gốc và đối tượng đã bọc vào cùng một hàm client |
+
 + Code Sample 
-***2.2 Ví dụ thực tế trong framework***
-***2.3 Bài tập nâng cao: code và unit test***
+
+```python
+# Code Decorator (notifier.py)
+class Notifier:                                # Component: interface chung
+    def send(self, message):
+        raise NotImplementedError              # Class con bắt buộc ghi đè
+
+class EmailNotifier(Notifier):                 # Đối tượng gốc: chỉ gửi email
+    def __init__(self, sent):
+        self._sent = sent                      # Danh sách ghi nhận, thay cho việc gửi thật
+
+    def send(self, message):
+        self._sent.append("email: " + message) # "Gửi" email bằng cách ghi vào danh sách
+
+class NotifierDecorator(Notifier):             # Lớp bọc cơ sở, cùng interface với Notifier
+    def __init__(self, wrapped, sent):
+        self._wrapped = wrapped                # Đối tượng được bọc (gốc hoặc một decorator khác)
+        self._sent = sent
+
+    def send(self, message):
+        self._wrapped.send(message)            # Chuyển lời gọi vào đối tượng bên trong
+
+class SmsDecorator(NotifierDecorator):         # Thêm kênh SMS
+    def send(self, message):
+        super().send(message)                  # Cho lớp bên trong gửi trước
+        self._sent.append("sms: " + message)   # Rồi thêm phần của mình
+
+class FacebookDecorator(NotifierDecorator):    # Thêm kênh Facebook
+    def send(self, message):
+        super().send(message)
+        self._sent.append("facebook: " + message)
+
+class SlackDecorator(NotifierDecorator):       # Thêm kênh Slack
+    def send(self, message):
+        super().send(message)
+        self._sent.append("slack: " + message)
+
+def alert_fire(notifier):                      # Client: nhận bất kỳ Notifier nào
+    notifier.send("chay nha")                  # Không cần biết đã bọc mấy lớp
+```
+```python
+# Code Unit test (test_notifier.py)
+import pytest                                  # Công cụ chạy test
+from notifier import (Notifier, EmailNotifier, SmsDecorator, FacebookDecorator,
+                      SlackDecorator, alert_fire)
+
+def test_wrapping_keeps_original_behavior():   # Cam kết 1: giữ hành vi gốc
+    sent = []
+    SmsDecorator(EmailNotifier(sent), sent).send("hi")
+    assert "email: hi" in sent                 # Email vẫn được gửi
+
+@pytest.mark.parametrize("decorator, channel", [   # Chạy test cho cả 3 decorator
+    (SmsDecorator, "sms"),
+    (FacebookDecorator, "facebook"),
+    (SlackDecorator, "slack"),
+])
+def test_each_decorator_adds_only_its_channel(decorator, channel):   # Cam kết 2
+    sent = []
+    decorator(EmailNotifier(sent), sent).send("hi")
+    assert sent == ["email: hi", channel + ": hi"]   # Chỉ thêm đúng một kênh
+
+def test_stacked_decorators_send_all_channels():     # Cam kết 3: chồng nhiều lớp
+    sent = []
+    notifier = SlackDecorator(SmsDecorator(EmailNotifier(sent), sent), sent)
+    notifier.send("hi")
+    assert sent == ["email: hi", "sms: hi", "slack: hi"]
+
+def test_wrapping_order_changes_sending_order():     # Cam kết 4: đúng thứ tự
+    sent = []
+    notifier = SmsDecorator(SlackDecorator(EmailNotifier(sent), sent), sent)  # Đổi thứ tự bọc
+    notifier.send("hi")
+    assert sent == ["email: hi", "slack: hi", "sms: hi"]
+
+def test_client_uses_plain_and_wrapped_the_same_way():   # Cam kết 5: cùng interface
+    plain_sent, wrapped_sent = [], []
+    alert_fire(EmailNotifier(plain_sent))                # Đối tượng gốc
+    alert_fire(SmsDecorator(EmailNotifier(wrapped_sent), wrapped_sent))  # Đối tượng đã bọc
+    assert plain_sent == ["email: chay nha"]
+    assert wrapped_sent == ["email: chay nha", "sms: chay nha"]
+
+def test_base_notifier_cannot_send():                # Trường hợp lỗi
+    with pytest.raises(NotImplementedError):
+        Notifier().send("hi")
+```
+
+***5.2 Ví dụ thực tế trong framework***
+***5.3 Bài tập nâng cao: code và unit test***
+
++ Đề bài: Lưu trữ báo cáo có nén và mã hóa
+
+Ứng dụng cần lưu báo cáo vào một nguồn dữ liệu. Tùy khách hàng, dữ liệu có thể cần nén, mã hóa, ghi log, hoặc kết hợp nhiều tính năng. Không được sửa class lưu trữ gốc và không tạo subclass cho từng cách kết hợp.
+
++ Yêu cầu
+
+    - Tạo interface chung DataSource có phương thức write(data) và read(), dữ liệu ở dạng bytes.
+    - Tạo đối tượng gốc MemoryDataSource lưu dữ liệu trong bộ nhớ.
+    - Tạo 3 decorator: CompressionDecorator (nén), EncryptionDecorator (mã hóa) và LoggingDecorator (ghi log).
+    - Tạo 2 hàm client: save_report(source, text) và load_report(source), không cần biết source đã được bọc những lớp nào.
+    - Nâng cao 1: đọc ra phải đúng dữ liệu đã ghi, với mọi cách bọc.
+    - Nâng cao 2: khóa mã hóa rỗng thì ném ValueError.
+    - Nâng cao 3: dữ liệu nén bị hỏng thì ném CorruptedDataError.
+    - Nâng cao 4: đọc khi chưa ghi thì ném LookupError, không trả về None.
+    - Lưu ý: phần mã hóa chỉ cần cách đơn giản như XOR để minh họa Decorator, không an toàn để dùng trong dự án thật.
+
++ Unit test cần có
+
+    - Ghi rồi đọc lại ra đúng dữ liệu, với nhiều cách bọc khác nhau.
+    - Nén làm dữ liệu được lưu nhỏ hơn dữ liệu gốc.
+    - Mã hóa thì dữ liệu được lưu khác văn bản gốc.
+    - Đổi thứ tự bọc LoggingDecorator và CompressionDecorator thì kích thước ghi trong log thay đổi.
+    - Khóa rỗng, dữ liệu hỏng, đọc khi chưa ghi đều ném đúng exception.
+
 
 6. Facade
 
