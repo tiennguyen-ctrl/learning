@@ -1084,6 +1084,142 @@ def test_base_notifier_cannot_send():                # Trường hợp lỗi
     - Đổi thứ tự bọc LoggingDecorator và CompressionDecorator thì kích thước ghi trong log thay đổi.
     - Khóa rỗng, dữ liệu hỏng, đọc khi chưa ghi đều ném đúng exception.
 
+```python
+# Code Decorator (data_source.py)
+import zlib                                    # Thư viện nén có sẵn của Python
+
+class CorruptedDataError(Exception):           # Lỗi riêng khi dữ liệu nén bị hỏng
+    pass
+
+class DataSource:                              # Component: interface chung
+    def write(self, data):
+        raise NotImplementedError              # Class con bắt buộc ghi đè
+
+    def read(self):
+        raise NotImplementedError
+
+class MemoryDataSource(DataSource):            # Đối tượng gốc: lưu trong bộ nhớ
+    def __init__(self):
+        self.stored = None                     # Chưa có dữ liệu
+
+    def write(self, data):
+        self.stored = data                     # Lưu dữ liệu dạng bytes
+
+    def read(self):
+        if self.stored is None:                # Chưa từng ghi
+            raise LookupError("Chua co du lieu")
+        return self.stored
+
+class DataSourceDecorator(DataSource):         # Lớp bọc cơ sở
+    def __init__(self, wrapped):
+        self._wrapped = wrapped                # Giữ tham chiếu đến đối tượng được bọc
+
+    def write(self, data):
+        self._wrapped.write(data)              # Chuyển tiếp lời gọi ghi
+
+    def read(self):
+        return self._wrapped.read()            # Chuyển tiếp lời gọi đọc
+
+class CompressionDecorator(DataSourceDecorator):   # Thêm tính năng nén
+    def write(self, data):
+        super().write(zlib.compress(data))     # Nén rồi mới ghi
+
+    def read(self):
+        try:
+            return zlib.decompress(super().read())     # Đọc rồi giải nén
+        except zlib.error as error:                    # Không giải nén được
+            raise CorruptedDataError("Du lieu nen bi hong") from error
+
+class EncryptionDecorator(DataSourceDecorator):    # Thêm tính năng mã hóa
+    def __init__(self, wrapped, key):
+        if not key:                            # Khóa rỗng
+            raise ValueError("Khoa khong duoc rong")
+        super().__init__(wrapped)              # Lưu đối tượng được bọc
+        self._key = key
+
+    def write(self, data):
+        super().write(self._xor(data))         # Mã hóa rồi ghi
+
+    def read(self):
+        return self._xor(super().read())       # Đọc rồi giải mã
+
+    def _xor(self, data):                      # XOR từng byte với khóa, hết khóa thì lặp lại
+        return bytes(byte ^ self._key[i % len(self._key)] for i, byte in enumerate(data))
+
+class LoggingDecorator(DataSourceDecorator):   # Thêm tính năng ghi log
+    def __init__(self, wrapped, log):
+        super().__init__(wrapped)
+        self._log = log                        # Danh sách nhận các dòng log
+
+    def write(self, data):
+        self._log.append(("write", len(data))) # Ghi log kích thước dữ liệu
+        super().write(data)
+
+    def read(self):
+        data = super().read()                  # Đọc trước
+        self._log.append(("read", len(data)))  # Rồi ghi log
+        return data
+
+def save_report(source, text):                 # Client: không biết source bọc những gì
+    source.write(text.encode("utf-8"))         # Chuỗi thành bytes
+
+def load_report(source):
+    return source.read().decode("utf-8")       # bytes thành chuỗi
+```
+```python
+# Code Unit test (test_data_source.py)
+import pytest                                  # Công cụ chạy test
+from data_source import (MemoryDataSource, CompressionDecorator, EncryptionDecorator,
+                         LoggingDecorator, CorruptedDataError, save_report, load_report)
+
+KEY = b"secret"                                # Khóa mẫu
+TEXT = "Bao cao doanh thu " * 20               # Văn bản lặp lại nên nén được
+
+@pytest.mark.parametrize("wrap", [             # 5 cách bọc
+    lambda source: source,
+    lambda source: CompressionDecorator(source),
+    lambda source: EncryptionDecorator(source, KEY),
+    lambda source: CompressionDecorator(EncryptionDecorator(source, KEY)),
+    lambda source: EncryptionDecorator(CompressionDecorator(source), KEY),
+])
+def test_read_returns_what_was_written(wrap):  # Ghi rồi đọc ra đúng
+    source = wrap(MemoryDataSource())
+    save_report(source, TEXT)
+    assert load_report(source) == TEXT
+
+def test_compression_stores_smaller_data():    # Dữ liệu lưu nhỏ hơn
+    memory = MemoryDataSource()
+    save_report(CompressionDecorator(memory), TEXT)
+    assert len(memory.stored) < len(TEXT.encode("utf-8"))
+
+def test_encryption_does_not_store_plain_text():   # Không lưu văn bản gốc
+    memory = MemoryDataSource()
+    save_report(EncryptionDecorator(memory, KEY), TEXT)
+    assert memory.stored != TEXT.encode("utf-8")
+
+def test_wrapping_order_changes_what_is_logged():  # Thứ tự bọc
+    outer_log, inner_log = [], []
+    original_size = len(TEXT.encode("utf-8"))
+    save_report(LoggingDecorator(CompressionDecorator(MemoryDataSource()), outer_log), TEXT)
+    save_report(CompressionDecorator(LoggingDecorator(MemoryDataSource(), inner_log)), TEXT)
+    assert outer_log == [("write", original_size)]     # Log ở ngoài: thấy dữ liệu chưa nén
+    assert inner_log[0][1] < original_size             # Log ở trong: thấy dữ liệu đã nén
+
+def test_empty_key_is_rejected():              # Khóa rỗng
+    with pytest.raises(ValueError):
+        EncryptionDecorator(MemoryDataSource(), b"")
+
+def test_corrupted_data_raises_clear_error():  # Dữ liệu hỏng
+    memory = MemoryDataSource()
+    memory.write(b"du lieu hong")              # Ghi thẳng dữ liệu chưa nén
+    with pytest.raises(CorruptedDataError):
+        CompressionDecorator(memory).read()
+
+def test_read_before_write_fails():            # Đọc khi chưa ghi
+    with pytest.raises(LookupError):
+        CompressionDecorator(MemoryDataSource()).read()
+```
+
 
 6. Facade
 
@@ -1093,12 +1229,141 @@ def test_base_notifier_cannot_send():                # Trường hợp lỗi
     ~ Facade rất tiện khi cần tích hợp ứng dụng với một thư viện có hàng chục tính năng mà bạn chỉ dùng một phần rất nhỏ.
     ~ Ví dụ: một ứng dụng đăng video ngắn hài hước về mèo lên mạng xã hội có thể dùng một thư viện chuyển đổi video chuyên nghiệp. Thứ ứng dụng thực sự cần chỉ là một class có duy nhất phương thức encode(filename, format). Khi tạo class đó và kết nối nó với thư viện chuyển đổi video, bạn đã có facade đầu tiên.
 
-***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
+***6.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
+
+![Facade: tòa nhà mặt tiền đứng trước một khu công nghiệp phức tạp](images/facade_building.png)
+
+Tòa nhà mặt tiền (facade) là lối vào duy nhất của cả khu công nghiệp phức tạp phía sau. Người bên ngoài chỉ cần làm việc qua cửa này, không cần biết bên trong vận hành ra sao. Class facade cũng vậy: client gọi một interface đơn giản, còn facade lo việc điều phối các class trong hệ thống con.
+
 + Cách sử dụng unit test
+
+Facade có 5 cam kết cần kiểm tra (áp dụng cho mọi bài toán). Dùng 3 tên chung: client (bên gọi), facade (lớp mặt tiền, ví dụ VideoConverter) và subsystem (các class phức tạp phía sau, ví dụ bộ đọc file, bộ mã hóa, bộ trộn âm thanh).
+
+    - Gọi đủ các bước: một lời gọi đến facade thì mọi thành phần cần thiết của subsystem đều được gọi.
+    - Đúng thứ tự: ví dụ đọc file, rồi mã hóa, rồi trộn âm thanh.
+    - Truyền dữ liệu đúng: kết quả của bước trước được đưa vào bước sau.
+    - Trả kết quả đơn giản: client chỉ nhận kết quả cuối, không nhận đối tượng nội bộ của subsystem.
+    - Xử lý lỗi: dữ liệu sai thì ném lỗi rõ ràng, một bước hỏng thì các bước sau không chạy.
+
+Kỹ thuật chính: thay các thành phần của subsystem bằng đối tượng giả (fake).
+
+    - Các fake được truyền vào facade qua hàm khởi tạo.
+    - Các fake cùng ghi lời gọi vào một danh sách chung (calls).
+    - Chỉ cần so sánh danh sách này là biết gọi gì, theo thứ tự nào, với dữ liệu gì.
+    - Nên thêm một test chạy với subsystem thật, để chắc các thành phần ghép được với nhau.
+
+| Cam kết | Cách viết test |
+|---|---|
+| 1. Gọi đủ các bước | Gọi encode() một lần, kiểm tra calls có đủ các bước |
+| 2. Đúng thứ tự | So sánh cả danh sách calls với thứ tự mong đợi |
+| 3. Truyền dữ liệu đúng | Kiểm tra tham số mỗi fake nhận được |
+| 4. Kết quả đơn giản | Kiểm tra encode() trả về đúng tên file kết quả |
+| 5. Xử lý lỗi | Cho một fake ném lỗi, kiểm tra các bước sau không có trong calls |
+
 + Code Sample 
-***2.2 Ví dụ thực tế trong framework***
-***2.3 Bài tập nâng cao: code và unit test***
+
+```python
+# Code Facade (video_converter.py)
+class VideoReader:                             # Subsystem 1: đọc file
+    def read(self, filename):
+        return "du lieu " + filename           # Mô phỏng dữ liệu đọc được
+
+class VideoEncoder:                            # Subsystem 2: mã hóa video
+    def encode(self, data, video_format):
+        return "video " + video_format         # Mô phỏng video đã mã hóa
+
+class AudioMixer:                              # Subsystem 3: trộn âm thanh và xuất file
+    def mix(self, video, output_name):
+        return output_name                     # Trả về tên file kết quả
+
+class VideoConverter:                          # Facade: mặt tiền đơn giản
+    SUPPORTED_FORMATS = ("mp4", "ogg")         # Các định dạng được hỗ trợ
+
+    def __init__(self, reader, encoder, mixer):    # Nhận subsystem từ ngoài (để test thay bằng fake)
+        self._reader = reader
+        self._encoder = encoder
+        self._mixer = mixer
+
+    def encode(self, filename, video_format):      # Phương thức duy nhất client cần gọi
+        if not filename:                           # Tên file rỗng
+            raise ValueError("Ten file khong duoc rong")
+        if video_format not in self.SUPPORTED_FORMATS:     # Định dạng lạ
+            raise ValueError("Dinh dang khong ho tro: " + video_format)
+
+        data = self._reader.read(filename)                     # Bước 1: đọc
+        video = self._encoder.encode(data, video_format)       # Bước 2: mã hóa
+        output_name = filename.rsplit(".", 1)[0] + "." + video_format   # Thay đuôi file
+        return self._mixer.mix(video, output_name)             # Bước 3: trộn, trả tên file
+```
+```python
+# Code Unit test (test_video_converter.py)
+import pytest                                  # Công cụ chạy test
+from video_converter import VideoReader, VideoEncoder, AudioMixer, VideoConverter
+
+class FakeReader:                              # Bộ đọc giả
+    def __init__(self, calls, error=None):
+        self.calls = calls                     # Danh sách chung ghi lời gọi
+        self.error = error                     # Lỗi muốn giả lập
+
+    def read(self, filename):
+        self.calls.append(("read", filename))  # Ghi lại lời gọi
+        if self.error:
+            raise self.error                   # Giả lập đọc thất bại
+        return "du lieu " + filename
+
+class FakeEncoder:                             # Bộ mã hóa giả
+    def __init__(self, calls):
+        self.calls = calls
+
+    def encode(self, data, video_format):
+        self.calls.append(("encode", data, video_format))
+        return "video " + video_format
+
+class FakeMixer:                               # Bộ trộn giả
+    def __init__(self, calls):
+        self.calls = calls
+
+    def mix(self, video, output_name):
+        self.calls.append(("mix", video, output_name))
+        return output_name
+
+def make_converter(calls, read_error=None):    # Hàm phụ tạo facade với 3 fake, tránh lặp code
+    return VideoConverter(FakeReader(calls, read_error), FakeEncoder(calls), FakeMixer(calls))
+
+def test_encode_runs_all_steps_in_order_with_correct_data():   # Cam kết 1, 2, 3
+    calls = []
+    make_converter(calls).encode("meo.ogg", "mp4")
+    assert calls == [                          # Đủ bước, đúng thứ tự, đúng dữ liệu
+        ("read", "meo.ogg"),
+        ("encode", "du lieu meo.ogg", "mp4"),
+        ("mix", "video mp4", "meo.mp4"),
+    ]
+
+def test_returns_only_the_output_filename():   # Cam kết 4: kết quả đơn giản
+    assert make_converter([]).encode("meo.ogg", "mp4") == "meo.mp4"
+
+@pytest.mark.parametrize("filename, video_format", [("", "mp4"), ("meo.ogg", "abc")])
+def test_invalid_input_does_not_touch_subsystem(filename, video_format):   # Cam kết 5: dữ liệu sai
+    calls = []
+    with pytest.raises(ValueError):
+        make_converter(calls).encode(filename, video_format)
+    assert calls == []                         # Subsystem không bị gọi
+
+def test_failed_step_stops_the_following_steps():      # Cam kết 5: một bước hỏng
+    calls = []
+    with pytest.raises(OSError):
+        make_converter(calls, read_error=OSError("mat file")).encode("meo.ogg", "mp4")
+    assert calls == [("read", "meo.ogg")]      # Không mã hóa, không trộn
+
+def test_works_with_real_subsystem():          # Chạy với subsystem thật
+    converter = VideoConverter(VideoReader(), VideoEncoder(), AudioMixer())
+    assert converter.encode("meo.ogg", "mp4") == "meo.mp4"
+```
+
+
+***6.2 Ví dụ thực tế trong framework***
+***6.3 Bài tập nâng cao: code và unit test***
 
 7. Strategy
 
