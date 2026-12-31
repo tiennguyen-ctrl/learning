@@ -1365,6 +1365,193 @@ def test_works_with_real_subsystem():          # Chạy với subsystem thật
 ***6.2 Ví dụ thực tế trong framework***
 ***6.3 Bài tập nâng cao: code và unit test***
 
++ Đề bài: Đặt hàng online (Order Facade)
+
+Một đơn hàng phải đi qua 4 hệ thống: kho hàng, thanh toán, vận chuyển và email. Client chỉ cần gọi một phương thức place_order(), không cần biết thứ tự các bước hay cách xử lý lỗi.
+
++ Yêu cầu
+
+    - Tạo 4 class subsystem: Inventory, PaymentService, ShippingService, EmailService.
+    - Tạo OrderFacade có phương thức place_order(product_id, quantity, amount, address), trả về mã vận đơn.
+    - Thứ tự xử lý: giữ hàng, thu tiền, tạo vận đơn, gửi email.
+    - Nâng cao 1: dữ liệu không hợp lệ thì ném ValueError và không gọi subsystem nào.
+    - Nâng cao 2: thu tiền bị lỗi thì trả hàng về kho.
+    - Nâng cao 3: tạo vận đơn bị lỗi thì hoàn tiền và trả hàng về kho.
+    - Nâng cao 4: gửi email bị lỗi thì đơn hàng vẫn thành công.
+    - Nâng cao 5: khi đặt hàng thất bại, client chỉ nhận một loại lỗi là OrderError.
+
++ Unit test cần có
+
+    - Đặt hàng thành công: đủ 4 bước, đúng thứ tự.
+    - Một bước bị lỗi: các bước trước đó được hoàn tác đúng.
+    - Gửi email lỗi: đơn hàng vẫn thành công, không hoàn tiền.
+    - Dữ liệu không hợp lệ: không subsystem nào bị gọi.
+    - Chạy với subsystem thật: số lượng tồn kho giảm đúng.
+
+```python
+# Code Facade (order_facade.py)
+class OutOfStockError(Exception):              # Lỗi của kho hàng
+    pass
+
+class PaymentError(Exception):                 # Lỗi thanh toán
+    pass
+
+class ShippingError(Exception):                # Lỗi vận chuyển
+    pass
+
+class OrderError(Exception):                   # Lỗi chung duy nhất mà client cần biết
+    pass
+
+class Inventory:                               # Subsystem 1: kho hàng
+    def __init__(self, stock):
+        self.stock = stock                     # dict: mã sản phẩm -> số lượng tồn
+
+    def reserve(self, product_id, quantity):   # Giữ hàng
+        if self.stock.get(product_id, 0) < quantity:
+            raise OutOfStockError("Khong du hang")
+        self.stock[product_id] -= quantity
+
+    def release(self, product_id, quantity):   # Trả hàng về kho
+        self.stock[product_id] += quantity
+
+class PaymentService:                          # Subsystem 2: thanh toán (mô phỏng)
+    def charge(self, amount):
+        return "TXN-1"                         # Mã giao dịch
+
+    def refund(self, transaction_id):          # Hoàn tiền
+        pass
+
+class ShippingService:                         # Subsystem 3: vận chuyển (mô phỏng)
+    def create_shipment(self, address):
+        return "SHIP-1"                        # Mã vận đơn
+
+class EmailService:                            # Subsystem 4: email (mô phỏng)
+    def send(self, message):
+        pass
+
+class OrderFacade:                             # Facade
+    def __init__(self, inventory, payment, shipping, email):
+        self._inventory = inventory
+        self._payment = payment
+        self._shipping = shipping
+        self._email = email
+
+    def place_order(self, product_id, quantity, amount, address):   # Cửa vào duy nhất
+        if quantity <= 0 or amount <= 0 or not address:             # Kiểm tra trước khi làm gì
+            raise ValueError("Thong tin don hang khong hop le")
+
+        self._reserve(product_id, quantity)                  # Bước 1: giữ hàng
+        try:
+            tracking_code = self._pay_and_ship(amount, address)     # Bước 2 và 3
+        except (PaymentError, ShippingError) as error:
+            self._inventory.release(product_id, quantity)    # Hoàn tác bước 1
+            raise OrderError("Dat hang that bai") from error # Đổi thành lỗi chung
+
+        self._notify("Don hang dang giao: " + tracking_code) # Bước 4
+        return tracking_code
+
+    def _reserve(self, product_id, quantity):
+        try:
+            self._inventory.reserve(product_id, quantity)
+        except OutOfStockError as error:
+            raise OrderError("San pham het hang") from error
+
+    def _pay_and_ship(self, amount, address):
+        transaction_id = self._payment.charge(amount)        # Thu tiền
+        try:
+            return self._shipping.create_shipment(address)   # Tạo vận đơn
+        except ShippingError:
+            self._payment.refund(transaction_id)             # Hoàn tác bước thu tiền
+            raise                                            # Ném tiếp cho place_order xử lý
+
+    def _notify(self, message):
+        try:
+            self._email.send(message)
+        except ConnectionError:                # Cố ý bỏ qua: email lỗi không được hủy đơn
+            pass                               # Dự án thật nên ghi log ở đây
+```
+```python
+# Code Unit test (test_order_facade.py)
+import pytest                                  # Công cụ chạy test
+from order_facade import (Inventory, PaymentService, ShippingService, EmailService,
+                          OrderFacade, OrderError, OutOfStockError, PaymentError,
+                          ShippingError)
+
+class FakeSubsystem:                           # Một fake đóng cả 4 vai, ghi chung một danh sách
+    def __init__(self, errors=None):
+        self.calls = []                        # Các bước đã được gọi
+        self.errors = errors or {}             # Bước nào cần giả lập lỗi
+
+    def _record(self, name):
+        self.calls.append(name)                # Ghi lại bước được gọi
+        if name in self.errors:
+            raise self.errors[name]            # Giả lập lỗi ở bước này
+
+    def reserve(self, product_id, quantity):
+        self._record("reserve")
+
+    def release(self, product_id, quantity):
+        self._record("release")
+
+    def charge(self, amount):
+        self._record("charge")
+        return "T1"
+
+    def refund(self, transaction_id):
+        self._record("refund")
+
+    def create_shipment(self, address):
+        self._record("ship")
+        return "S1"
+
+    def send(self, message):
+        self._record("email")
+
+def make_facade(fake):                         # Truyền cùng một fake vào 4 vị trí
+    return OrderFacade(fake, fake, fake, fake)
+
+def place(facade):                             # Đơn hàng mẫu
+    return facade.place_order("SP01", 1, 100000, "Ha Noi")
+
+def test_successful_order_runs_all_steps_in_order():      # Đủ bước, đúng thứ tự
+    fake = FakeSubsystem()
+    assert place(make_facade(fake)) == "S1"
+    assert fake.calls == ["reserve", "charge", "ship", "email"]
+
+@pytest.mark.parametrize("failing_step, error, expected_calls", [
+    ("reserve", OutOfStockError(), ["reserve"]),
+    ("charge", PaymentError(), ["reserve", "charge", "release"]),
+    ("ship", ShippingError(), ["reserve", "charge", "ship", "refund", "release"]),
+])
+def test_failed_step_undoes_previous_steps(failing_step, error, expected_calls):
+    fake = FakeSubsystem({failing_step: error})
+    with pytest.raises(OrderError):            # Client chỉ thấy OrderError
+        place(make_facade(fake))
+    assert fake.calls == expected_calls        # Kiểm tra đúng các bước hoàn tác
+
+def test_email_failure_does_not_cancel_order():           # Email lỗi, đơn vẫn thành công
+    fake = FakeSubsystem({"email": ConnectionError()})
+    assert place(make_facade(fake)) == "S1"
+    assert "refund" not in fake.calls
+
+@pytest.mark.parametrize("quantity, amount, address", [
+    (0, 100000, "Ha Noi"),                     # Số lượng sai
+    (1, 0, "Ha Noi"),                          # Số tiền sai
+    (1, 100000, ""),                           # Thiếu địa chỉ
+])
+def test_invalid_order_does_not_touch_subsystem(quantity, amount, address):
+    fake = FakeSubsystem()
+    with pytest.raises(ValueError):
+        make_facade(fake).place_order("SP01", quantity, amount, address)
+    assert fake.calls == []                    # Không subsystem nào bị gọi
+
+def test_real_subsystem_reduces_stock():       # Chạy với subsystem thật
+    inventory = Inventory({"SP01": 5})
+    facade = OrderFacade(inventory, PaymentService(), ShippingService(), EmailService())
+    assert place(facade) == "SHIP-1"
+    assert inventory.stock["SP01"] == 4        # Tồn kho giảm từ 5 còn 4
+```
+
 7. Strategy
 
 - Khái niệm: Strategy là một behavioral design pattern cho phép định nghĩa một họ thuật toán, đặt mỗi thuật toán vào một class riêng và làm cho các đối tượng của chúng có thể thay thế cho nhau.
@@ -1378,12 +1565,155 @@ def test_works_with_real_subsystem():          # Chạy với subsystem thật
     ~ Context làm việc với mọi strategy qua cùng một interface chung, chỉ có một phương thức để chạy thuật toán. Nhờ vậy có thể thêm hoặc sửa thuật toán mà không đổi code của context hay các strategy khác.
     ~ Ví dụ: mỗi thuật toán tìm đường là một class có phương thức buildRoute(), nhận điểm xuất phát và điểm đến, trả về danh sách các điểm mốc (checkpoint). Class dẫn đường chính chỉ vẽ các điểm mốc lên bản đồ, và có phương thức đổi strategy để các nút bấm trên giao diện chọn cách tìm đường khác.
 
-***1.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
+***7.1 Ví dụ thực tế bằng hình ảnh, cách sử dụng unit test, và code example***
 + Ví dụ thực tế bằng hình ảnh
+
+![Strategy: người chơi golf chọn gậy phù hợp với từng tình huống](images/strategy_golf.png)
+
+Chọn gậy golf: cùng một người chơi và cùng mục tiêu đưa bóng vào lỗ, nhưng mỗi tình huống họ chọn một loại gậy khác. Người chơi giống context, mỗi cây gậy giống một strategy: đổi cách làm mà không phải đổi người làm.
+
+![Strategy: Navigator dùng interface RouteStrategy với các cách tìm đường khác nhau](images/strategy_navigator.png)
+
+Ứng dụng dẫn đường: Navigator (context) giữ tham chiếu đến một RouteStrategy và giao việc tìm đường cho nó. RoadStrategy, WalkingStrategy và PublicTransportStrategy cài đặt cùng interface, nên có thể thay thế cho nhau mà không sửa Navigator.
+
 + Cách sử dụng unit test
+
+Strategy có 5 cam kết cần kiểm tra (áp dụng cho mọi bài toán). Dùng 3 tên chung: context (class sử dụng, ví dụ Navigator), strategy (interface chung, ví dụ RouteStrategy) và concrete strategy (thuật toán cụ thể, ví dụ WalkingStrategy).
+
+    - Mỗi strategy tính đúng: test riêng từng thuật toán, không cần context.
+    - Context ủy quyền đúng: context gọi strategy đang chọn đúng 1 lần, với đúng tham số, và trả nguyên kết quả.
+    - Đổi strategy được lúc runtime: đổi xong thì lời gọi sau dùng strategy mới, strategy cũ không bị gọi nữa.
+    - Các strategy thay thế được cho nhau: mọi strategy nhận cùng tham số và trả cùng kiểu kết quả.
+    - Thiếu strategy thì báo lỗi rõ ràng: không âm thầm trả None.
+
+Kỹ thuật chính: tách việc test thành hai phần.
+
+    - Test thuật toán: gọi thẳng concrete strategy và so sánh kết quả.
+    - Test context: thay strategy bằng đối tượng giả (fake) ghi lại tham số nhận được, nên test context không phụ thuộc vào thuật toán thật.
+
+| Cam kết | Cách viết test |
+|---|---|
+| 1. Strategy tính đúng | Gọi buildRoute() của từng strategy, so sánh danh sách điểm mốc |
+| 2. Ủy quyền đúng | Truyền fake vào context, kiểm tra tham số, số lần gọi và kết quả |
+| 3. Đổi lúc runtime | Gọi với fake A, đổi sang fake B, gọi lại, kiểm tra mỗi fake được gọi 1 lần |
+| 4. Thay thế được | Dùng parametrize chạy cùng một test với mọi strategy |
+| 5. Thiếu strategy | Tạo context với None, dùng pytest.raises |
+
 + Code Sample 
-***2.2 Ví dụ thực tế trong framework***
-***2.3 Bài tập nâng cao: code và unit test***
+
+```python
+# Code Strategy (navigator.py)
+class RouteStrategy:                           # Strategy: interface chung
+    def build_route(self, origin, destination):
+        raise NotImplementedError              # Class con bắt buộc ghi đè
+
+class RoadStrategy(RouteStrategy):             # Cách 1: đi ô tô
+    def build_route(self, origin, destination):
+        return [origin, "duong quoc lo", destination]   # Danh sách các điểm mốc
+
+class WalkingStrategy(RouteStrategy):          # Cách 2: đi bộ
+    def build_route(self, origin, destination):
+        return [origin, "duong di bo", destination]
+
+class PublicTransportStrategy(RouteStrategy):  # Cách 3: phương tiện công cộng
+    def build_route(self, origin, destination):
+        return [origin, "tram xe buyt", destination]
+
+class Navigator:                               # Context
+    def __init__(self, strategy):              # Nhận strategy từ bên ngoài
+        self.set_strategy(strategy)            # Dùng chung phần kiểm tra
+
+    def set_strategy(self, strategy):          # Đổi cách tìm đường lúc đang chạy
+        if strategy is None:                   # Thiếu strategy
+            raise ValueError("Phai chon cach tim duong")
+        self._strategy = strategy              # Giữ tham chiếu đến strategy
+
+    def build_route(self, origin, destination):
+        return self._strategy.build_route(origin, destination)   # Ủy quyền, không tự tính
+```
+```python
+# Code Unit test (test_navigator.py)
+import pytest                                  # Công cụ chạy test
+from navigator import (RouteStrategy, RoadStrategy, WalkingStrategy,
+                       PublicTransportStrategy, Navigator)
+
+class FakeStrategy(RouteStrategy):             # Strategy giả
+    def __init__(self, name):
+        self.name = name                       # Kết quả giả để nhận biết
+        self.calls = []                        # Ghi lại tham số đã nhận
+
+    def build_route(self, origin, destination):
+        self.calls.append((origin, destination))
+        return self.name
+
+@pytest.mark.parametrize("strategy, middle", [
+    (RoadStrategy(), "duong quoc lo"),
+    (WalkingStrategy(), "duong di bo"),
+    (PublicTransportStrategy(), "tram xe buyt"),
+])
+def test_each_strategy_builds_its_own_route(strategy, middle):   # Cam kết 1: tính đúng
+    assert strategy.build_route("A", "B") == ["A", middle, "B"]
+
+def test_context_delegates_to_strategy_once():                   # Cam kết 2: ủy quyền đúng
+    fake = FakeStrategy("ket qua")
+    result = Navigator(fake).build_route("A", "B")
+    assert fake.calls == [("A", "B")]          # Gọi 1 lần, đúng tham số
+    assert result == "ket qua"                 # Trả nguyên kết quả
+
+def test_switching_strategy_changes_who_does_the_work():         # Cam kết 3: đổi lúc runtime
+    walking = FakeStrategy("di bo")
+    road = FakeStrategy("o to")
+    navigator = Navigator(walking)             # Bắt đầu với đi bộ
+    first = navigator.build_route("A", "B")
+    navigator.set_strategy(road)               # Đổi sang ô tô
+    second = navigator.build_route("A", "B")
+    assert (first, second) == ("di bo", "o to")
+    assert walking.calls == [("A", "B")]       # Strategy cũ không bị gọi thêm
+    assert road.calls == [("A", "B")]
+
+@pytest.mark.parametrize("strategy", [
+    RoadStrategy(), WalkingStrategy(), PublicTransportStrategy(),
+])
+def test_all_strategies_are_interchangeable(strategy):           # Cam kết 4: thay thế được
+    route = Navigator(strategy).build_route("A", "B")
+    assert route[0] == "A"                     # Luôn bắt đầu ở điểm xuất phát
+    assert route[-1] == "B"                    # Luôn kết thúc ở điểm đến
+
+def test_missing_strategy_is_rejected():                         # Cam kết 5: thiếu strategy
+    with pytest.raises(ValueError):
+        Navigator(None)
+    with pytest.raises(ValueError):
+        Navigator(RoadStrategy()).set_strategy(None)
+
+def test_base_strategy_has_no_algorithm():                       # Class cơ sở không tự tính được
+    with pytest.raises(NotImplementedError):
+        RouteStrategy().build_route("A", "B")
+```
+
+***7.2 Ví dụ thực tế trong framework***
+***7.3 Bài tập nâng cao: code và unit test***
+
++ Đề bài: Tính giảm giá khi thanh toán (Discount Strategy)
+
+Cửa hàng có nhiều chương trình giảm giá và thay đổi thường xuyên. Cần thêm được chương trình mới mà không sửa class thanh toán, và không dùng chuỗi if/else để chọn cách tính.
+
++ Yêu cầu
+
+    - Tạo interface chung DiscountStrategy có phương thức apply(total), trả về số tiền phải trả.
+    - Tạo 3 strategy: NoDiscount (không giảm), PercentDiscount (giảm theo phần trăm) và FixedDiscount (giảm số tiền cố định).
+    - Tạo context Checkout có phương thức final_price(total) và set_strategy(strategy) để đổi strategy lúc runtime.
+    - Nâng cao 1: giảm số tiền cố định không làm số tiền phải trả bị âm.
+    - Nâng cao 2: ThresholdDiscount chỉ áp dụng giảm giá khi đơn hàng đạt mức tối thiểu.
+    - Nâng cao 3: hàm find_best_discount(strategies, total) trả về tên chương trình có số tiền phải trả thấp nhất.
+    - Nâng cao 4: dữ liệu không hợp lệ (phần trăm ngoài 0 đến 100, số tiền âm, thiếu strategy) thì ném ValueError.
+
++ Unit test cần có
+
+    - Mỗi strategy tính đúng số tiền phải trả.
+    - Kiểm tra giá trị biên: ngay dưới và đúng mức tối thiểu của ThresholdDiscount.
+    - Đổi strategy lúc runtime thì số tiền phải trả thay đổi.
+    - Chương trình tốt nhất thay đổi theo tổng tiền của đơn hàng.
+    - Các dữ liệu không hợp lệ đều bị từ chối.
 
 8. Observer
 
